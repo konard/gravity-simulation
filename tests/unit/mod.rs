@@ -1,4 +1,4 @@
-mod sum;
+mod gravity;
 
 #[path = "ci-cd/mod.rs"]
 mod ci_cd;
