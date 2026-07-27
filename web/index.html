@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="An interactive fast multipole method gravity simulation powered by Rust and WebAssembly."
+    />
+    <title>Gravity Lab — Fast Multipole Method</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='32' fill='%23c9ff46'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="noise" aria-hidden="true"></div>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="Gravity Lab home">
+        <span class="brand-mark" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+        <span>GRAVITY LAB</span>
+      </a>
+      <div class="header-links">
+        <a href="./api/">Rust API</a>
+        <a href="https://github.com/konard/gravity-simulation">GitHub</a>
+        <span class="wasm-badge"><i></i> WASM ONLINE</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow"><span>01</span> Interactive field experiment</div>
+        <h1>See gravity<br /><em>scale.</em></h1>
+        <p class="hero-copy">
+          An adaptive fast multipole simulation running entirely in your browser.
+          Rust calculates the field. WebAssembly keeps every orbit fluid.
+        </p>
+        <div class="hero-meta">
+          <div>
+            <strong id="hero-body-count">512</strong>
+            <span>moving bodies</span>
+          </div>
+          <div>
+            <strong>O(N)</strong>
+            <span>asymptotic work</span>
+          </div>
+          <div>
+            <strong id="hero-fps">—</strong>
+            <span>frames / second</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="lab-shell" aria-label="Interactive gravity simulation">
+        <div class="canvas-panel">
+          <div class="canvas-header">
+            <span>LIVE VIEW / XY PLANE</span>
+            <span id="run-state"><i></i> RUNNING</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="simulation-canvas"></canvas>
+            <div class="canvas-crosshair horizontal"></div>
+            <div class="canvas-crosshair vertical"></div>
+            <div class="scale-label">2D LOGARITHMIC POTENTIAL</div>
+            <div id="loading-state" class="loading-state">
+              <span class="loader"></span>
+              Compiling the universe…
+            </div>
+          </div>
+          <div class="canvas-footer">
+            <button id="pause-button" class="primary-button" type="button">
+              <span>Ⅱ</span> Pause
+            </button>
+            <button id="reset-button" class="secondary-button" type="button">
+              Reset system
+            </button>
+            <span class="drag-note">Adaptive quadtree recalculated every step</span>
+          </div>
+        </div>
+
+        <aside class="control-panel">
+          <div class="panel-heading">
+            <span>FIELD CONTROLS</span>
+            <span>FMM-2D</span>
+          </div>
+
+          <label class="control-row" for="body-count">
+            <span>
+              <b>Body count</b>
+              <small>Particles in the field</small>
+            </span>
+            <select id="body-count">
+              <option value="256">256</option>
+              <option value="512" selected>512</option>
+              <option value="1024">1,024</option>
+              <option value="2048">2,048</option>
+            </select>
+          </label>
+
+          <label class="control-block" for="expansion-order">
+            <span class="control-label">
+              <span>
+                <b>Expansion order</b>
+                <small>Far-field precision</small>
+              </span>
+              <output id="order-output">8</output>
+            </span>
+            <input id="expansion-order" type="range" min="3" max="12" value="8" />
+            <span class="range-scale"><i>FASTER</i><i>PRECISE</i></span>
+          </label>
+
+          <label class="control-block" for="theta">
+            <span class="control-label">
+              <span>
+                <b>Opening ratio θ</b>
+                <small>Well-separation threshold</small>
+              </span>
+              <output id="theta-output">0.50</output>
+            </span>
+            <input id="theta" type="range" min="25" max="70" value="50" />
+            <span class="range-scale"><i>STRICT</i><i>FAST</i></span>
+          </label>
+
+          <label class="control-block" for="speed">
+            <span class="control-label">
+              <span>
+                <b>Time scale</b>
+                <small>Solver steps per frame</small>
+              </span>
+              <output id="speed-output">1×</output>
+            </span>
+            <input id="speed" type="range" min="1" max="4" value="1" />
+          </label>
+
+          <div class="telemetry">
+            <div class="telemetry-title">LATEST SOLVER PASS</div>
+            <div class="metric">
+              <span>Direct pairs</span>
+              <strong id="direct-pairs">—</strong>
+            </div>
+            <div class="metric">
+              <span>M2L translations</span>
+              <strong id="multipole-pairs">—</strong>
+            </div>
+            <div class="metric">
+              <span>Quadtree cells</span>
+              <strong id="node-count">—</strong>
+            </div>
+            <div class="metric accent">
+              <span>Pair work avoided</span>
+              <strong id="work-reduction">—</strong>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="method-section">
+        <div>
+          <div class="eyebrow"><span>02</span> Under the hood</div>
+          <h2>One field.<br />Five passes.</h2>
+        </div>
+        <p>
+          Nearby particles interact exactly. Distant clusters exchange compact
+          complex expansions, turning quadratic all-pairs work into a scalable
+          hierarchy without changing the public simulation API.
+        </p>
+        <div class="pass-grid">
+          <article><b>P2M</b><span>Particles become leaf multipoles.</span></article>
+          <article><b>M2M</b><span>Child moments shift up the tree.</span></article>
+          <article><b>M2L</b><span>Separated cells exchange local fields.</span></article>
+          <article><b>L2L</b><span>Local fields descend to every leaf.</span></article>
+          <article><b>P2P</b><span>Neighbors finish with exact forces.</span></article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>RUST × WEBASSEMBLY × COMPLEX FMM</span>
+      <span>Built in the open · Unlicense</span>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
