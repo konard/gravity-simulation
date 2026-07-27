@@ -180,6 +180,19 @@ fn build_job_verifies_the_webassembly_application() {
 }
 
 #[test]
+fn wasm_optimizer_accepts_features_emitted_by_stable_rust() {
+    let manifest =
+        fs::read_to_string(format!("{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
+
+    assert!(
+        manifest.contains("[package.metadata.wasm-pack.profile.release]")
+            && manifest.contains("\"--enable-bulk-memory\"")
+            && manifest.contains("\"--enable-nontrapping-float-to-int\""),
+        "wasm-opt must accept the WebAssembly features emitted by the stable Rust toolchain"
+    );
+}
+
+#[test]
 fn release_workflow_jobs_have_explicit_timeouts() {
     let workflow = release_workflow();
     let expected_timeouts = [
