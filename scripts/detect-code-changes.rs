@@ -190,7 +190,8 @@ fn is_manifest_or_lockfile_change(file_path: &str) -> bool {
 }
 
 fn code_change_pattern() -> Regex {
-    Regex::new(r"(\.(rs|toml|mjs|js|yml|yaml)$|(^|/)Cargo\.lock$|^\.github/workflows/)").unwrap()
+    Regex::new(r"(\.(rs|toml|mjs|js|css|html|yml|yaml)$|(^|/)Cargo\.lock$|^\.github/workflows/)")
+        .unwrap()
 }
 
 fn included_changed_files(changed_files: &[String]) -> Vec<&String> {
@@ -248,7 +249,7 @@ fn main() {
     }
     println!();
 
-    // Check if any code files changed (.rs, .toml, Cargo.lock, .mjs, .yml, .yaml, or workflow files)
+    // Check if any source, manifest, web asset, lockfile, or workflow changed.
     let code_pattern = code_change_pattern();
     let code_changed = included_files.iter().any(|f| code_pattern.is_match(f));
     set_output(
@@ -355,6 +356,16 @@ mod tests {
 
         for path in ["Cargo.lock", "rust/Cargo.lock"] {
             assert!(is_manifest_or_lockfile_change(path));
+            assert!(code_pattern.is_match(path));
+            assert!(!is_excluded_from_code_changes(path));
+        }
+    }
+
+    #[test]
+    fn website_assets_count_as_code_changes() {
+        let code_pattern = code_change_pattern();
+
+        for path in ["web/index.html", "web/styles.css", "web/app.js"] {
             assert!(code_pattern.is_match(path));
             assert!(!is_excluded_from_code_changes(path));
         }

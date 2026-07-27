@@ -100,12 +100,12 @@ fn documentation_deploy_uses_github_pages_artifact_flow() {
     assert!(deploy_docs.contains("url: ${{ steps.deployment.outputs.page_url }}"));
     assert!(deploy_docs.contains("uses: actions/configure-pages@v6"));
     assert!(deploy_docs.contains("uses: actions/upload-pages-artifact@v5"));
-    assert!(deploy_docs.contains("path: target/doc"));
+    assert!(deploy_docs.contains("path: target/site"));
     assert!(deploy_docs.contains("id: deployment"));
     assert!(deploy_docs.contains("uses: actions/deploy-pages@v5"));
     assert!(!deploy_docs.contains("contents: write"));
     assert!(!deploy_docs.contains("peaceiris/actions-gh-pages"));
-    assert!(!deploy_docs.contains("publish_dir: target/doc"));
+    assert!(!deploy_docs.contains("publish_dir: target/site"));
 }
 
 #[test]
@@ -116,9 +116,12 @@ fn documentation_deploy_publishes_working_pages_root() {
     let build_docs = deploy_docs
         .find("- name: Build documentation")
         .expect("deploy-docs should build rustdoc output");
-    let generate_root = deploy_docs
-        .find("- name: Generate Pages root index")
-        .expect("deploy-docs should generate a root index for GitHub Pages");
+    let build_web = deploy_docs
+        .find("- name: Build WebAssembly application")
+        .expect("deploy-docs should build the WebAssembly application");
+    let add_docs = deploy_docs
+        .find("- name: Add API documentation to site")
+        .expect("deploy-docs should add API documentation to the site");
     let verify_tree = deploy_docs
         .find("- name: Verify site tree")
         .expect("deploy-docs should log the artifact tree before upload");
@@ -127,27 +130,26 @@ fn documentation_deploy_publishes_working_pages_root() {
         .expect("deploy-docs should upload the Pages artifact");
 
     assert!(
-        build_docs < generate_root && generate_root < verify_tree && verify_tree < upload_artifact,
-        "deploy-docs should build docs, add root Pages files, verify the tree, then upload"
+        build_web < build_docs
+            && build_docs < add_docs
+            && add_docs < verify_tree
+            && verify_tree < upload_artifact,
+        "deploy-docs should build the app and docs, combine them, verify the tree, then upload"
     );
     assert!(
-        deploy_docs.contains("cargo metadata --no-deps --format-version 1"),
-        "root redirect should derive the crate docs directory from cargo metadata"
+        deploy_docs.contains("cp web/index.html web/styles.css web/app.js target/site/"),
+        "the interactive application should occupy the Pages root"
     );
     assert!(
-        deploy_docs.contains(r#"replace("-","_")"#),
-        "root redirect should use rustdoc's crate directory naming"
+        deploy_docs.contains("--out-dir target/site/pkg"),
+        "generated WebAssembly assets should be placed below the Pages root"
     );
     assert!(
-        deploy_docs.contains("target/doc/index.html"),
-        "GitHub Pages artifact should contain a root index.html"
+        deploy_docs.contains("cp -R target/doc/. target/site/api/"),
+        "Rust API docs should be published below /api"
     );
     assert!(
-        deploy_docs.contains("url=%s/index.html"),
-        "root index.html should redirect to the crate rustdoc index"
-    );
-    assert!(
-        deploy_docs.contains("target/doc/.nojekyll"),
+        deploy_docs.contains("target/site/.nojekyll"),
         "GitHub Pages artifact should disable Jekyll so rustdoc assets are served verbatim"
     );
     assert!(
@@ -155,9 +157,26 @@ fn documentation_deploy_publishes_working_pages_root() {
         "Pages artifact upload should include the hidden .nojekyll file"
     );
     assert!(
-        deploy_docs.contains("find target/doc -maxdepth 2 -print"),
+        deploy_docs.contains("find target/site -maxdepth 2 -print"),
         "deploy-docs should log the published tree for easier CI diagnosis"
     );
+}
+
+#[test]
+fn build_job_verifies_the_webassembly_application() {
+    let workflow = release_workflow();
+    let build = job_block(&workflow, "build");
+
+    assert!(build.contains("targets: wasm32-unknown-unknown"));
+    assert!(build.contains("uses: taiki-e/install-action@wasm-pack"));
+    assert!(build.contains("wasm-pack build"));
+    assert!(
+        build.contains(
+            "--out-dir target/site/pkg \\\n            -- \\\n            --features web"
+        ),
+        "Cargo feature arguments should follow wasm-pack's `--` separator"
+    );
+    assert!(build.contains("test -s target/site/pkg/gravity_simulation_bg.wasm"));
 }
 
 #[test]
